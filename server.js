@@ -3,10 +3,11 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const bodyParser = require("body-parser");
-const { timingSafeEqual } = require("node:crypto");
+const { timingSafeEqual, randomUUID } = require("node:crypto");
 const { createClient } = require("@supabase/supabase-js");
 
 const app = express();
+app.disable("x-powered-by");
 
 const PORT = Number(process.env.PORT) || 5001;
 
@@ -171,7 +172,7 @@ app.post("/api/videos", requireAdmin, async (req, res) => {
   }
 
   const video = {
-    id: id || `vid_${crypto.randomUUID()}`,
+    id: id || `vid_${randomUUID()}`,
     title: title.trim(),
     channel: channel.trim(),
     length: String(length || "0:00"),
