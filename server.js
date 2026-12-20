@@ -48,10 +48,10 @@ app.use(
   })
 );
 
-app.use(bodyParser.json({ limit: "5mb" }));
+app.use(bodyParser.json({ limit: "256kb" }));
 app.use(
   bodyParser.urlencoded({
-    limit: "5mb",
+    limit: "256kb",
     extended: true,
   })
 );
@@ -69,7 +69,7 @@ function safeEqual(a, b) {
 function requireAdmin(req, res, next) {
   const expected = process.env.ADMIN_API_TOKEN;
 
-  if (!expected || expected.length < 32) {
+  if (!expected || Buffer.byteLength(expected) < 32) {
     return res.status(503).json({
       error: "Admin API authentication not configured",
     });
@@ -113,7 +113,7 @@ app.get("/api/videos", async (req, res) => {
   try {
     const { data, error } = await supabase
       .from("videos")
-      .select("*")
+      .select("id,title,channel,length,price,desc_source,thumb,uploaded_at")
       .order("uploaded_at", { ascending: false });
 
     if (error) throw error;
@@ -156,16 +156,26 @@ app.post("/api/videos", requireAdmin, async (req, res) => {
     typeof title !== "string" ||
     typeof channel !== "string" ||
     !title.trim() ||
-    !channel.trim()
+    !channel.trim() ||
+    title.length > 200 || channel.length > 120
   ) {
     return res.status(400).json({
       error: "Title and channel are required",
     });
   }
 
+  if (id !== undefined && (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id))) {
+    return res.status(400).json({ error: "Invalid video ID" });
+  }
+  if (desc !== undefined && (typeof desc !== "string" || desc.length > 10000)) {
+    return res.status(400).json({ error: "Invalid description" });
+  }
+  if (uploadedAt !== undefined && (typeof uploadedAt !== "string" || !Number.isFinite(Date.parse(uploadedAt)))) {
+    return res.status(400).json({ error: "Invalid upload date" });
+  }
   const numericPrice = Number(price ?? 0);
 
-  if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+  if (!Number.isFinite(numericPrice) || numericPrice < 0 || numericPrice > 100000000) {
     return res.status(400).json({
       error: "Invalid video price",
     });
@@ -206,7 +216,7 @@ app.post("/api/videos", requireAdmin, async (req, res) => {
 app.delete("/api/videos/:id", requireAdmin, async (req, res) => {
   const { id } = req.params;
 
-  if (!id) {
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
     return res.status(400).json({
       error: "Video ID is required",
     });
